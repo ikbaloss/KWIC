@@ -1,0 +1,961 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>KWIC Collocation Workbench</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: control rail on the left, tabbed result workspace on the right; stacks on phones. */
+:root{
+  --bg:#f4f6f8; --panel:#ffffff; --ink:#18202b; --muted:#5d6878; --line:#dde2e9; --soft:#eef1f5;
+  --accent:#0f6b5c; --accent-ink:#ffffff; --accent-soft:#dcefea;
+  --node:#c8102e; --node-bg:#fde8eb; --coll:#1f5fd1; --coll-bg:#e6eefc;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161d; --panel:#182029; --ink:#e6ebf1; --muted:#9aa6b5; --line:#2a3542; --soft:#1f2a35;
+  --accent:#3fb8a1; --accent-ink:#06211c; --accent-soft:#16352f;
+  --node:#ff6b78; --node-bg:#3a1a20; --coll:#74a8ff; --coll-bg:#18294a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161d; --panel:#182029; --ink:#e6ebf1; --muted:#9aa6b5; --line:#2a3542; --soft:#1f2a35;
+  --accent:#3fb8a1; --accent-ink:#06211c; --accent-soft:#16352f;
+  --node:#ff6b78; --node-bg:#3a1a20; --coll:#74a8ff; --coll-bg:#18294a; color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+.wrap{max-width:1320px;margin:0 auto;display:grid;gap:18px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 20px}
+h1{font-family:var(--f-display);font-weight:700;font-size:1.65rem;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1 small{font-family:var(--f-body);font-weight:400;font-size:.9rem;color:var(--muted);margin-left:.5rem}
+.legend{display:flex;gap:14px;font-size:.82rem;color:var(--muted);flex-wrap:wrap}
+.legend b{font-weight:600}
+.app{display:grid;grid-template-columns:320px minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:880px){.app{grid-template-columns:minmax(0,1fr)}}
+
+.rail{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:16px}
+.step{display:grid;gap:8px}
+.step + .step{border-top:1px solid var(--line);padding-top:14px}
+.label{font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input[type=text],input[type=number],select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%;min-width:0}
+input[type=number]{width:5.5rem}
+input:focus-visible,select:focus-visible,button:focus-visible,th[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.file{display:flex;align-items:center;justify-content:center;gap:6px;border:1.5px dashed var(--line);border-radius:8px;padding:12px;text-align:center;color:var(--muted);cursor:pointer;font-size:.88rem}
+.file:hover,.file.drag{border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+.hint{font-size:.8rem;color:var(--muted);margin:0}
+.src{font-size:.82rem;color:var(--muted)}
+.src strong{color:var(--ink);font-weight:600;word-break:break-all}
+.tag{display:inline-block;font-size:.7rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;background:var(--soft);color:var(--muted);border-radius:4px;padding:1px 6px;margin-left:4px}
+.check{display:flex;gap:6px;align-items:center;font-size:.86rem;cursor:pointer}
+
+button{font:inherit;font-weight:500;border-radius:6px;padding:8px 12px;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+button:hover:not(:disabled){border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.primary:hover:not(:disabled){filter:brightness(1.07)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.btns button{padding:9px 6px}
+.ngrow{display:flex;align-items:center;gap:8px}
+.ngrow button{flex:1}
+.ngrow input{width:4.5rem}
+table.ngram{min-width:520px}
+table.ngram td.g{font-family:var(--f-mono)}
+table.ngram td.side{color:var(--muted);font-size:.85rem}
+.legend{align-items:center}
+.cite-btn{font-size:.82rem;padding:5px 12px}
+.modal{position:fixed;inset:0;z-index:30;background:rgba(10,14,20,.55);display:flex;align-items:center;justify-content:center;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(640px,100%);max-height:100%;overflow:auto;display:grid;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.dialog h2{margin:0;font-family:var(--f-display);font-weight:600;font-size:1.25rem}
+.dialog pre{margin:0;font-family:var(--f-mono);font-size:.82rem;line-height:1.55;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;white-space:pre;user-select:all}
+.dlg-btns{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+tr.click{cursor:pointer}
+.forms{display:flex;flex-wrap:wrap;gap:6px}
+button.form{font-family:var(--f-mono);font-size:.82rem;padding:3px 10px;border-radius:14px;background:var(--node-bg);border-color:transparent}
+button.form span{color:var(--muted)}
+tr.click:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+tr.cur td{background:var(--accent-soft)!important}
+table.words{min-width:360px}
+table.words td.w{font-family:var(--f-mono)}
+table.words td.w span{border-bottom:1px dotted var(--muted)}
+.gt{margin:6px 0 8px;font-family:var(--f-display);font-weight:600;font-size:1.05rem;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
+.gt .g{font-family:var(--f-mono);font-size:.95rem;font-weight:400}
+.gt .cnt{font-family:var(--f-body);font-size:.8rem;color:var(--muted);font-weight:400}
+
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.stats div{background:var(--panel);padding:8px 10px}
+.stats span{display:block;font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.stats b{font-family:var(--f-mono);font-weight:500;font-size:1rem;font-variant-numeric:tabular-nums}
+
+.main{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:0;display:grid}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);padding:0 10px;overflow-x:auto}
+.tab{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:12px 12px 10px;color:var(--muted);white-space:nowrap}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.tab .n{font-family:var(--f-mono);font-size:.78rem;background:var(--soft);border-radius:10px;padding:0 7px;margin-left:6px;color:var(--muted)}
+.panel{padding:14px 16px 18px;display:grid;gap:12px;min-width:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.toolbar .row input[type=text]{width:12rem}
+.msg{color:var(--muted);font-size:.86rem;margin:0}
+.empty{padding:36px 12px;text-align:center;color:var(--muted)}
+
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow-y:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{position:sticky;top:0;background:var(--soft);font-size:.78rem;font-weight:600;color:var(--muted);z-index:1;white-space:nowrap;user-select:none}
+th.sort{cursor:pointer}
+th.sort:hover{color:var(--ink)}
+th.sort::after{content:"↕";margin-left:5px;opacity:.35;font-size:.8em}
+th[aria-sort=ascending]::after{content:"▲";opacity:1;color:var(--accent)}
+th[aria-sort=descending]::after{content:"▼";opacity:1;color:var(--accent)}
+tbody tr:hover td{background:var(--soft)}
+td.num,th.num{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+td.idx{color:var(--muted);font-family:var(--f-mono);font-size:.8rem;text-align:right}
+
+table.kwic{table-layout:fixed;min-width:680px;font-family:var(--f-mono);font-size:.86rem}
+table.kwic col.c-i{width:3.6rem}
+table.kwic.files col.c-i{width:10rem}
+table.kwic.files td.idx{text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.src ul{margin:4px 0 0;padding-left:18px}
+.src li{word-break:break-all}
+.src .warn{color:var(--node)}
+table.kwic col.c-n{width:15%}
+td.left>div{display:flex;justify-content:flex-end;overflow:hidden;white-space:nowrap}
+td.right>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+td.node{text-align:center;color:var(--node);font-weight:500;background:var(--node-bg)}
+th.c-node{text-align:center}
+table.coll{min-width:560px}
+table.coll td.w{font-family:var(--f-mono)}
+table.coll tr.on td{background:var(--coll-bg)}
+table.coll tr.on td.w{color:var(--coll);font-weight:500}
+table.coll input{width:16px;height:16px;accent-color:var(--coll)}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-family:var(--f-mono);font-size:.8rem;background:var(--coll-bg);color:var(--coll);border-radius:12px;padding:2px 4px 2px 10px;display:inline-flex;align-items:center;gap:4px}
+.chip button{border:0;background:none;color:inherit;padding:0 5px;line-height:1}
+
+.groups{display:grid;gap:18px}
+.group h3{margin:0 0 6px;font-family:var(--f-display);font-weight:600;font-size:1.05rem;display:flex;align-items:baseline;gap:8px}
+.group h3 .cnt{font-family:var(--f-body);font-size:.8rem;color:var(--muted);font-weight:400}
+ol.lines{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:8px}
+ol.lines li{font-family:var(--f-mono);font-size:.9rem;padding:7px 12px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline}
+ol.lines li:last-child{border-bottom:0}
+ol.lines li .t{flex:1;min-width:0;overflow-wrap:anywhere}
+ol.lines li .r{color:var(--muted);font-size:.75rem;white-space:nowrap}
+ol.lines li .more{color:var(--muted)}
+mark{background:none;font-weight:600}
+mark.node{color:var(--node)}
+mark.coll{color:var(--coll)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:.86rem;z-index:20}
+@media (prefers-reduced-motion:no-preference){.tab,button{transition:border-color .15s,background .15s,color .15s}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>KWIC Collocation Workbench <small>concordance · co-occurrence · logDice</small></h1>
+    <div class="legend"><span><b style="color:var(--node)">red</b> = searched word</span><span><b style="color:var(--coll)">blue</b> = selected collocates</span><button id="bCite" class="cite-btn">Cite app</button></div>
+  </header>
+
+  <div class="modal" id="citeModal" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="citeTitle">
+      <h2 id="citeTitle">Cite this app</h2>
+      <p class="hint">Use this BibTeX entry in your references.</p>
+      <pre id="bibtex">@software{maulana2026LE,
+  author       = {Maulana, Ikbal},
+  title        = {KWIC Collocation Workbench},
+  year         = {2026},
+  type         = {Web-based application},
+  address      = {Jakarta, Indonesia},
+  institution  = {National Research and Innovation Agency (BRIN)},
+  url          = {https://ikbaloss.github.io/KWIC/}
+}</pre>
+      <div class="dlg-btns">
+        <button class="primary" id="cpBib">Copy BibTeX</button>
+        <button id="closeCite">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app">
+    <aside class="rail">
+      <div class="step">
+        <span class="label">1 · Data</span>
+        <label class="file" id="drop" for="csv">
+          <input type="file" id="csv" multiple accept=".csv,.tsv,.txt,.text,.md,.pdf,text/csv,text/plain,application/pdf">
+          <span id="dropTxt">Choose one CSV, or several .txt / .pdf files, or drop them here</span>
+        </label>
+        <div class="src" id="src"></div>
+        <div id="csvOpts" class="step" style="gap:8px">
+          <label class="check"><input type="checkbox" id="hdr" checked> First row is a header</label>
+          <label class="label" for="col">Column to analyse</label>
+          <select id="col"></select>
+        </div>
+        <div id="fileOpts" class="step" style="gap:8px" hidden>
+          <label class="label" for="unit">Split text into</label>
+          <select id="unit">
+            <option value="sentence" selected>Sentences</option>
+            <option value="para">Paragraphs</option>
+            <option value="line">Lines</option>
+            <option value="whole">Whole files</option>
+          </select>
+          <p class="hint">A window never crosses from one unit into the next.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <label class="label" for="q">2 · Search word or phrase</label>
+        <input type="text" id="q" value="" placeholder="e.g. merdeka or yang merdeka" autocomplete="off">
+        <p class="hint">Case-insensitive. Words joined by - or _ (tanah_air, pejabat-pejabat) count as one word. Use * for one or more letters, digits, - or _: <code>*yat</code> finds rakyat, mayat, tentara_rakyat; <code>p*a</code> finds pranata, pasukan_amerika; <code>rak*</code> finds rakyat, rakit.</p>
+        <div class="row">
+          <label for="span" class="label" style="flex:1">Window span (words each side)</label>
+          <input type="number" id="span" min="1" max="50" value="5">
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="label">3 · Run</span>
+        <div class="btns">
+          <button class="primary" id="bSearch">KWIC</button>
+          <button id="bCooc" disabled>Co-occurrence</button>
+          <button id="bProc" disabled>Process</button>
+        </div>
+        <div class="ngrow">
+          <button id="bNgram" disabled>N-gram</button>
+          <label for="ng" class="hint">n =</label>
+          <input type="number" id="ng" min="2" max="5" value="2" aria-label="N-gram length">
+          <span class="hint" id="ngHint">2 to 5</span>
+        </div>
+        <p class="hint" id="flow">Search first, then compute co-occurrences, tick collocates and press Process.</p>
+      </div>
+
+      <div class="stats">
+        <div><span>Texts</span><b id="sRows">0</b></div>
+        <div><span>Tokens</span><b id="sTok">0</b></div>
+        <div><span>Types</span><b id="sTypes">0</b></div>
+        <div><span>Hits</span><b id="sHits">0</b></div>
+      </div>
+    </aside>
+
+    <section class="main">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="t-words" aria-selected="true" data-p="words">Words<span class="n" id="nW">0</span></button>
+        <button class="tab" role="tab" id="t-kwic" aria-selected="false" data-p="kwic">Concordance<span class="n" id="nK">0</span></button>
+        <button class="tab" role="tab" id="t-coll" aria-selected="false" data-p="coll">Collocates<span class="n" id="nC">0</span></button>
+        <button class="tab" role="tab" id="t-proc" aria-selected="false" data-p="proc">Lines<span class="n" id="nP">0</span></button>
+        <button class="tab" role="tab" id="t-ngram" aria-selected="false" data-p="ngram">N-grams<span class="n" id="nG">0</span></button>
+      </div>
+
+      <div class="panel" id="p-ngram" role="tabpanel" hidden>
+        <div class="toolbar"><p class="msg" id="gMsg"></p><button id="cpG">Copy n-grams</button></div>
+        <div id="gBox"></div>
+        <div id="gTexts"></div>
+      </div>
+
+      <div class="panel" id="p-words" role="tabpanel">
+        <div class="toolbar">
+          <input type="text" id="wFilter" placeholder="Filter words…" aria-label="Filter words" style="max-width:16rem">
+          <button id="cpW">Copy word list</button>
+        </div>
+        <p class="msg" id="wMsg"></p>
+        <div id="wBox"></div>
+      </div>
+
+      <div class="panel" id="p-kwic" role="tabpanel" hidden>
+        <div class="toolbar"><p class="msg" id="kMsg"></p><button id="cpK">Copy KWIC</button></div>
+        <div id="kForms" hidden></div>
+        <div id="kBox"></div>
+      </div>
+
+      <div class="panel" id="p-coll" role="tabpanel" hidden>
+        <div class="toolbar">
+          <div class="row">
+            <input type="text" id="cFilter" placeholder="Filter collocates…" aria-label="Filter collocates">
+            <label class="check">Min. co-occurrence <input type="number" id="cMin" min="1" value="1" style="width:4.5rem"></label>
+          </div>
+          <div class="row">
+            <button id="cAll">Select shown</button>
+            <button id="cNone">Clear</button>
+            <button class="primary" id="bProc2" disabled>Process</button>
+          </div>
+        </div>
+        <div class="chips" id="chips"></div>
+        <p class="msg" id="cMsg"></p>
+        <div id="cBox"></div>
+      </div>
+
+      <div class="panel" id="p-proc" role="tabpanel" hidden>
+        <div class="toolbar">
+          <label class="check"><input type="checkbox" id="grp" checked> Group by collocate</label>
+          <button id="cpP">Copy lines</button>
+        </div>
+        <p class="msg" id="pMsg"></p>
+        <div id="pBox"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const SAMPLE = `id,sumber,teks
+1,opini,"Kita memang negara merdeka tetapi rakyatnya masih miskin di banyak daerah."
+2,sejarah,"Dulu negara tidak merdeka karena dijajah bangsa asing selama ratusan tahun."
+3,opini,"Rakyat tidak merdeka, hanya pejabatnya yang menikmati kekayaan tanah_air."
+4,opini,"Siapa yang merdeka? Bukan rakyat kecil, melainkan para pejabat."
+5,pidato,"Bangsa yang merdeka harus menjaga tanah_air dengan sepenuh hati."
+6,konstitusi,"Negara merdeka wajib melindungi segenap rakyat dan seluruh tumpah darah."
+7,sejarah,"Para pemuda bersumpah demi tanah_air yang merdeka dan bersatu."
+8,pidato,"Rakyat merdeka untuk memilih pemimpin yang jujur dan bersih."
+9,opini,"Pejabat-pejabat sering lupa bahwa rakyat yang merdeka adalah pemilik negara."
+10,sejarah,"Indonesia menjadi negara merdeka pada tanggal 17 Agustus 1945."
+11,opini,"Pers yang merdeka adalah pilar penting bagi negara demokrasi."
+12,opini,"Tidak ada negara yang benar-benar merdeka jika ekonominya dikuasai asing."
+13,hukum,"Pejabat tidak boleh merasa merdeka dari hukum dan aturan."
+14,pidato,"Rakyat ingin hidup merdeka tanpa rasa takut dan tanpa ancaman."
+15,berita,"Bendera merah putih berkibar di seluruh tanah_air setiap hari kemerdekaan."
+16,berita,"Petani kecil belum merdeka dari jerat utang dan tengkulak."
+17,pidato,"Generasi muda harus mengisi negara merdeka dengan karya nyata."
+18,opini,"Guru adalah pahlawan yang membuat rakyat merdeka dari kebodohan."
+19,opini,"Banyak pejabat bicara soal merdeka tetapi tidak peduli pada rakyat."
+20,sejarah,"Semangat merdeka tumbuh di hati rakyat sejak masa pergerakan."
+21,hukum,"Negara harus hadir agar setiap warga merasa merdeka dan aman."
+22,pidato,"Kami menolak lupa pada pejuang yang gugur demi negara merdeka."
+23,pidato,"Tanah_air yang merdeka diwariskan kepada anak cucu kita."
+24,opini,"Rakyat dan negara sama-sama merdeka bila keadilan ditegakkan."`;
+
+const MAX_ROWS = 2000;
+const WORD_RE = /[\p{L}\p{N}]+(?:[-_][\p{L}\p{N}]+)*/gu;
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clean = s => s.replace(/\s+/g, ' ');
+const fmt = n => n.toLocaleString('en-US');
+
+let table = [], header = [], fileName = '', isSample = true;
+let docs = [], freq = new Map(), totalTokens = 0;
+let hits = [], lastSpan = 5, lastQuery = '';
+let colls = [], selected = new Set();
+let kSort = {key:'i', dir:1}, cSort = {key:'ld', dir:-1};
+
+/* ---------- CSV ---------- */
+function parseCSV(text){
+  text = text.replace(/^﻿/, '');
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  let delim = ',', best = -1;
+  for (const c of [',',';','\t','|']) { const n = first.split(c).length; if (n > best) { best = n; delim = c; } }
+  const rows = []; let row = [], field = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i+1] === '"') { field += '"'; i++; } else q = false; }
+      else field += ch;
+    } else if (ch === '"' && field === '') q = true;
+    else if (ch === delim) { row.push(field); field = ''; }
+    else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+    else if (ch !== '\r') field += ch;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+
+function loadText(text, name, sample){
+  const raw = parseCSV(text);
+  if (!raw.length) { toast('That file has no rows.'); return; }
+  fileName = name; isSample = sample;
+  table = raw; mode = 'csv'; fileTexts = [];
+  $('csvOpts').hidden = false; $('fileOpts').hidden = true;
+  setupColumns();
+}
+
+/* ---------- Text & PDF files ---------- */
+let mode = 'csv', fileTexts = [], fileNotes = [];
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let pdfReady = null;
+function loadScript(src){
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src)); document.head.appendChild(s); });
+}
+function loadPdfJs(){
+  // the worker script runs on the page itself (no separate worker thread needed)
+  if (!pdfReady) pdfReady = loadScript(PDFJS).then(() => loadScript(PDFJS_WORKER)).then(() => { pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; })
+    .catch(e => { pdfReady = null; throw e; });
+  return pdfReady;
+}
+async function readPDF(f){
+  await loadPdfJs();
+  const pdf = await pdfjsLib.getDocument({data: new Uint8Array(await f.arrayBuffer())}).promise;
+  const pages = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const c = await (await pdf.getPage(i)).getTextContent();
+    let s = '';
+    for (const it of c.items) { s += it.str; if (it.hasEOL) s += '\n'; }
+    pages.push(s);
+  }
+  return pages;
+}
+const isCSV = f => /\.(csv|tsv)$/i.test(f.name);
+const isPDF = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+const isTXT = f => /\.(txt|text|md)$/i.test(f.name) || f.type === 'text/plain';
+
+async function readFiles(list){
+  const fs = [...list];
+  if (!fs.length) return;
+  if (fs.some(isCSV)) {
+    if (fs.length > 1) { toast('Load a CSV file on its own, or pick text and PDF files together.'); return; }
+    return readCSVFile(fs[0]);
+  }
+  const ok = fs.filter(f => isPDF(f) || isTXT(f));
+  const notes = fs.filter(f => !ok.includes(f)).map(f => `${f.name}: skipped, only .txt and .pdf are read`);
+  if (!ok.length) { toast('Choose .csv, .txt or .pdf files.'); return; }
+  const out = [];
+  for (let k = 0; k < ok.length; k++) {
+    const f = ok[k];
+    $('dropTxt').textContent = `Reading ${k + 1} of ${ok.length}: ${f.name}…`;
+    try {
+      const pdf = isPDF(f);
+      const pages = pdf ? await readPDF(f) : [await f.text()];
+      if (!pages.join('').match(WORD_RE)) notes.push(`${f.name}: no text found${pdf ? ' (it may be a scanned image)' : ''}`);
+      else out.push({name: f.name, pdf, pages});
+    } catch (e) {
+      notes.push(`${f.name}: could not be read${isPDF(f) && /load/.test(e.message) ? ' (the PDF reader did not load)' : ''}`);
+    }
+  }
+  $('dropTxt').textContent = 'Choose one CSV, or several .txt / .pdf files, or drop them here';
+  if (!out.length) { toast('None of the files had readable text.'); fileNotes = notes; showFileNotesOnly(); return; }
+  mode = 'files'; fileTexts = out; fileNotes = notes; isSample = false; table = [];
+  $('csvOpts').hidden = true; $('fileOpts').hidden = false;
+  buildCorpus();
+}
+function showFileNotesOnly(){
+  $('src').innerHTML = `<ul>${fileNotes.map(n => `<li class="warn">${esc(n)}</li>`).join('')}</ul>`;
+}
+function splitUnits(text, unit){
+  // join words hyphenated across a line break (common in PDFs)
+  text = text.replace(/(\p{L})-[ \t]*\r?\n[ \t]*(\p{Ll})/gu, '$1$2');
+  if (unit === 'whole') return [text];
+  if (unit === 'line') return text.split(/\r?\n/);
+  if (unit === 'para') return text.split(/\r?\n[ \t]*\r?\n/);
+  return text.replace(/\s+/g, ' ').split(/(?<=[.!?…]["'”’)\]]*)\s+(?=["'“‘(\[]?[\p{Lu}\p{N}])/u);
+}
+function sourceName(){
+  return mode === 'csv' ? `“${header[+$('col').value]}”` : `${fileTexts.length} file${fileTexts.length > 1 ? 's' : ''}`;
+}
+
+function setupColumns(){
+  const useHdr = $('hdr').checked;
+  const width = Math.max(...table.map(r => r.length));
+  header = Array.from({length: width}, (_, i) => useHdr && table[0][i] && table[0][i].trim() ? table[0][i].trim() : 'Column ' + (i + 1));
+  const body = useHdr ? table.slice(1) : table;
+  // pick the column with the longest average text as default
+  let bestI = 0, bestL = -1;
+  for (let i = 0; i < width; i++) {
+    const avg = body.reduce((a, r) => a + (r[i] || '').length, 0) / Math.max(1, body.length);
+    if (avg > bestL) { bestL = avg; bestI = i; }
+  }
+  $('col').innerHTML = header.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join('');
+  $('col').value = bestI;
+  $('src').innerHTML = `<strong>${esc(fileName)}</strong>${isSample ? '<span class="tag">example data</span>' : ''} · ${fmt(body.length)} rows · ${width} columns`;
+  buildCorpus();
+}
+
+function buildCorpus(){
+  docs = []; freq = new Map(); totalTokens = 0;
+  const units = [];
+  if (mode === 'csv') {
+    const ci = +$('col').value, body = $('hdr').checked ? table.slice(1) : table;
+    body.forEach((r, n) => units.push({text: r[ci] || '', ref: 'row ' + (n + 1), short: String(n + 1)}));
+  } else {
+    const u = $('unit').value, mark = {sentence: 's.', para: '¶', line: 'l.'}[u];
+    fileTexts.forEach(f => {
+      let k = 0;
+      f.pages.forEach((pg, pi) => {
+        if (f.pdf) k = 0;
+        splitUnits(pg, u).forEach(text => {
+          if (!text.trim()) return;
+          k++;
+          const parts = [f.name];
+          if (f.pdf) parts.push('p.' + (pi + 1));
+          if (mark) parts.push(mark + k);
+          units.push({text, ref: parts.join(' · '), short: parts.join(' ')});
+        });
+      });
+    });
+    const nPdf = fileTexts.filter(f => f.pdf).length, nTxt = fileTexts.length - nPdf;
+    $('src').innerHTML = `<strong>${fileTexts.length} file${fileTexts.length > 1 ? 's' : ''}</strong> · ${[nPdf && nPdf + ' PDF', nTxt && nTxt + ' text'].filter(Boolean).join(', ')} · ${fmt(units.length)} units
+      <ul>${fileTexts.slice(0, 8).map(f => `<li>${esc(f.name)}${f.pdf ? ` (${f.pages.length} p.)` : ''}</li>`).join('')}${fileTexts.length > 8 ? `<li>and ${fileTexts.length - 8} more</li>` : ''}${fileNotes.map(n => `<li class="warn">${esc(n)}</li>`).join('')}</ul>`;
+  }
+  units.forEach(({text, ref, short}) => {
+    const toks = [];
+    for (const m of text.matchAll(WORD_RE)) {
+      const l = m[0].toLowerCase();
+      toks.push({w: m[0], l, s: m.index, e: m.index + m[0].length});
+      freq.set(l, (freq.get(l) || 0) + 1);
+    }
+    totalTokens += toks.length;
+    docs.push({n: ref, short, text, toks});
+  });
+  $('sRows').textContent = fmt(docs.length);
+  $('sTok').textContent = fmt(totalTokens);
+  $('sTypes').textContent = fmt(freq.size);
+  resetResults();
+  wordList = [...freq].map(([w, f]) => ({w, f}));
+  $('wFilter').value = '';
+  wSort = {key:'f', dir:-1};
+  renderWords();
+  showTab('words');
+}
+
+/* ---------- Unigram list ---------- */
+let wordList = [], wSort = {key:'f', dir:-1};
+function filteredWords(){
+  const f = $('wFilter').value.trim().toLowerCase();
+  const list = wordList.filter(x => !f || x.w.includes(f));
+  const {key, dir} = wSort;
+  list.sort((a, b) => (key === 'w' ? a.w.localeCompare(b.w, 'id') : (a.f - b.f) || b.w.localeCompare(a.w, 'id')) * dir);
+  return list;
+}
+function renderWords(){
+  $('nW').textContent = fmt(wordList.length);
+  if (!wordList.length) {
+    $('wMsg').textContent = '';
+    $('wBox').innerHTML = '<div class="empty">This column has no words. Pick another column.</div>';
+    return;
+  }
+  const list = filteredWords(), shown = list.slice(0, MAX_ROWS);
+  $('wMsg').textContent = `${fmt(list.length)} of ${fmt(wordList.length)} words (unigrams) in ${sourceName()}, ${fmt(totalTokens)} tokens${list.length > MAX_ROWS ? ` · showing first ${fmt(MAX_ROWS)}, use the filter to find others` : ''}. Click a word to see it in context, or type a word or phrase in the search box.`;
+  $('wBox').innerHTML = `<div class="tablebox"><table class="words" id="wTable">
+    <thead><tr><th scope="col" class="num" style="width:3.5rem">#</th>${thSort('Word', 'w', wSort)}${thSort('Frequency', 'f', wSort, 'num')}<th scope="col" class="num">% of tokens</th></tr></thead>
+    <tbody>${shown.map((x, i) => `<tr class="click" tabindex="0" data-w="${esc(x.w)}"><td class="idx">${i + 1}</td><td class="w"><span>${esc(x.w)}</span></td><td class="num">${fmt(x.f)}</td><td class="num">${(100 * x.f / totalTokens).toFixed(2)}</td></tr>`).join('')}</tbody>
+  </table></div>`;
+  bindSort('wTable', wSort, renderWords, {w:1, f:-1});
+  $('wTable').querySelectorAll('tr[data-w]').forEach(tr => {
+    const go = () => { $('q').value = tr.dataset.w; runSearch(); };
+    tr.addEventListener('click', go);
+    tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
+}
+
+function resetResults(){
+  hits = []; colls = []; selected.clear(); ngrams = [];
+  $('sHits').textContent = '0';
+  $('bCooc').disabled = $('bNgram').disabled = true;
+  renderKwic(); renderColls(); renderProc(); renderNgram();
+}
+
+/* ---------- N-grams ---------- */
+let ngrams = [], gSort = {key:'f', dir:-1}, lastN = 2, ngFiltered = false;
+const NG_TOP = 30;
+function syncNgMax(){
+  const span = Math.max(1, parseInt($('span').value, 10) || 5);
+  const max = Math.max(2, span);
+  $('ng').max = max;
+  $('ngHint').textContent = max === 2 ? 'max 2' : `2 to ${max}`;
+  clampNg();
+}
+function clampNg(){
+  const max = +$('ng').max, v = Math.max(2, Math.min(max, parseInt($('ng').value, 10) || 2));
+  $('ng').value = v; return v;
+}
+function runNgram(){
+  if (!hits.length) return;
+  const n = clampNg(), g = n - 1;
+  ngFiltered = selected.size > 0;
+  const m = new Map();
+  const add = (side, ctx, node) => {
+    const coll = side === 'L' ? ctx[0] : ctx[ctx.length - 1];
+    if (ngFiltered && !selected.has(coll)) return;
+    const key = side + '|' + ctx.join(' ') + '|' + node;
+    const e = m.get(key);
+    if (e) e.f++;
+    else m.set(key, {side, ctx, node, coll, f: 1, text: side === 'L' ? ctx.join(' ') + ' ' + node : node + ' ' + ctx.join(' ')});
+  };
+  hits.forEach(h => {
+    const t = docs[h.d].toks, node = t.slice(h.i, h.j).map(x => x.l).join(' ');
+    if (h.i - g >= 0) add('L', t.slice(h.i - g, h.i).map(x => x.l), node);
+    if (h.j + g <= t.length) add('R', t.slice(h.j, h.j + g).map(x => x.l), node);
+  });
+  ngrams = [...m.values()].sort((a, b) => b.f - a.f || a.text.localeCompare(b.text, 'id')).slice(0, NG_TOP);
+  lastN = n; gSort = {key:'f', dir:-1};
+  curNg = null; $('gTexts').innerHTML = '';
+  renderNgram();
+  showTab('ngram');
+}
+function ngramHTML(x){
+  const mid = x.ctx.slice(x.side === 'L' ? 1 : 0, x.side === 'L' ? undefined : -1).map(esc);
+  const coll = `<mark class="coll">${esc(x.coll)}</mark>`, node = `<mark class="node">${esc(x.node)}</mark>`;
+  return (x.side === 'L' ? [coll, ...mid, node] : [node, ...mid, coll]).join(' ');
+}
+function renderNgram(){
+  $('nG').textContent = fmt(ngrams.length);
+  if (!ngrams.length) {
+    curNg = null; $('gTexts').innerHTML = '';
+    $('gMsg').textContent = '';
+    $('gBox').innerHTML = `<div class="empty">${hits.length ? 'Choose n and press N-gram to list the most frequent n-grams that start or end with the searched word.' : 'Run a KWIC search first, then press N-gram.'}</div>`;
+    return;
+  }
+  const names = {2:'bigrams', 3:'trigrams'};
+  const {key, dir} = gSort;
+  const list = [...ngrams].sort((a, b) => (key === 'f' ? (a.f - b.f) || b.text.localeCompare(a.text, 'id') : a[key].localeCompare(b[key], 'id') || b.f - a.f) * dir);
+  const shape = lastN === 2 ? 'collocate + searched word, or searched word + collocate'
+    : `collocate + ${lastN - 2} other word${lastN > 3 ? 's' : ''} + searched word, or the reverse`;
+  $('gMsg').textContent = `Top ${ngrams.length} ${names[lastN] || lastN + '-grams'} for “${lastQuery}” (${shape})${ngFiltered ? `, limited to the ${selected.size} selected collocate${selected.size > 1 ? 's' : ''}` : ''}. Sorted by frequency; click the N-gram header to sort alphabetically. Click a row to see every text that contains it.`;
+  $('gBox').innerHTML = `<div class="tablebox"><table class="ngram" id="gTable">
+    <thead><tr><th scope="col" class="num" style="width:3rem">#</th>${thSort('N-gram', 'text', gSort)}${thSort('Collocate', 'coll', gSort)}<th scope="col">Position</th>${thSort('Frequency', 'f', gSort, 'num')}</tr></thead>
+    <tbody>${list.map((x, i) => `<tr class="click${x === curNg ? ' cur' : ''}" tabindex="0" data-i="${i}"><td class="idx">${i + 1}</td><td class="g">${ngramHTML(x)}</td><td class="g">${esc(x.coll)}</td><td class="side">${x.side === 'L' ? 'left' : 'right'}</td><td class="num">${fmt(x.f)}</td></tr>`).join('')}</tbody>
+  </table></div>`;
+  bindSort('gTable', gSort, renderNgram, {text:1, coll:1, f:-1});
+  $('gTable').querySelectorAll('tr[data-i]').forEach(tr => {
+    const go = () => {
+      $('gTable').querySelectorAll('tr.cur').forEach(r => r.classList.remove('cur'));
+      tr.classList.add('cur');
+      showNgTexts(list[+tr.dataset.i]);
+    };
+    tr.addEventListener('click', go);
+    tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
+}
+
+let curNg = null, ngTextRows = [];
+function showNgTexts(x){
+  curNg = x;
+  const nodeToks = x.node.split(' ');
+  const seq = x.side === 'L' ? [...x.ctx, ...nodeToks] : [...nodeToks, ...x.ctx];
+  const nodeOff = x.side === 'L' ? x.ctx.length : 0, collOff = x.side === 'L' ? 0 : seq.length - 1;
+  const found = []; let occ = 0;
+  docs.forEach(d => {
+    const t = d.toks, cls = new Map();
+    for (let i = 0; i + seq.length <= t.length; i++) {
+      let ok = true;
+      for (let k = 0; k < seq.length; k++) if (t[i + k].l !== seq[k]) { ok = false; break; }
+      if (!ok) continue;
+      occ++;
+      for (let k = 0; k < nodeToks.length; k++) cls.set(i + nodeOff + k, 'node');
+      cls.set(i + collOff, 'coll');
+      i += seq.length - 1;
+    }
+    if (cls.size) found.push({d, cls});
+  });
+  ngTextRows = found;
+  const textHTML = ({d, cls}) => {
+    let out = '', pos = 0;
+    d.toks.forEach((tk, k) => {
+      out += esc(clean(d.text.slice(pos, tk.s)));
+      const c = cls.get(k);
+      out += c ? `<mark class="${c}">${esc(tk.w)}</mark>` : esc(tk.w);
+      pos = tk.e;
+    });
+    return out + esc(clean(d.text.slice(pos)));
+  };
+  $('gTexts').innerHTML = `<h3 class="gt">Texts containing <span class="g">${ngramHTML(x)}</span><span class="cnt">${fmt(found.length)} text${found.length === 1 ? '' : 's'} · ${fmt(occ)} occurrence${occ === 1 ? '' : 's'}</span><button id="cpT" style="margin-left:auto">Copy texts</button></h3>
+    <ol class="lines">${found.slice(0, MAX_ROWS).map(f => `<li><span class="t">${textHTML(f)}</span><span class="r">${esc(f.d.n)}</span></li>`).join('')}</ol>`;
+  $('cpT').addEventListener('click', () => copy(ngTextRows.map(f => clean(f.d.text).trim()).join('\n'), 'Texts'));
+  $('gTexts').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest'});
+}
+
+/* ---------- KWIC ---------- */
+function makeMatchers(q){
+  return q.toLowerCase().split(/\s+/).filter(Boolean).map(p => {
+    if (p.includes('*')) {
+      // each * stands for one or more letters, digits, "-" or "_"; tokens never start or end with - or _
+      const re = new RegExp('^' + p.replace(/\*+/g, '*').split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[\\p{L}\\p{N}_-]+') + '$', 'u');
+      return l => re.test(l);
+    }
+    const t = (p.match(WORD_RE) || [p]).join('');
+    return l => l === t;
+  });
+}
+
+function runSearch(){
+  const q = $('q').value.trim();
+  if (!q) { toast('Type a word or phrase to search for.'); $('q').focus(); return; }
+  if (!docs.length) { toast('Load a CSV file first.'); return; }
+  const span = Math.max(1, Math.min(50, parseInt($('span').value, 10) || 5));
+  $('span').value = span;
+  const ms = makeMatchers(q), L = ms.length;
+  hits = [];
+  docs.forEach((d, di) => {
+    const t = d.toks;
+    for (let i = 0; i + L <= t.length; i++) {
+      let ok = true;
+      for (let k = 0; k < L; k++) if (!ms[k](t[i+k].l)) { ok = false; break; }
+      if (ok) { hits.push({d: di, i, j: i + L, o: hits.length}); i += L - 1; }
+    }
+  });
+  lastSpan = span; lastQuery = q;
+  colls = []; selected.clear(); ngrams = [];
+  $('sHits').textContent = fmt(hits.length);
+  $('bCooc').disabled = $('bNgram').disabled = hits.length === 0;
+  syncNgMax();
+  kSort = {key:'i', dir:1};
+  renderKwic(); renderColls(); renderProc(); renderNgram();
+  showTab('kwic');
+}
+
+function win(h){
+  const t = docs[h.d].toks;
+  return {a: Math.max(0, h.i - lastSpan), b: Math.min(t.length, h.j + lastSpan)};
+}
+function kwicParts(h){
+  const d = docs[h.d], t = d.toks, {a, b} = win(h);
+  return {
+    left: clean(d.text.slice(t[a].s, t[h.i].s)).trimStart(),
+    node: clean(d.text.slice(t[h.i].s, t[h.j-1].e)),
+    right: h.j < b ? clean(d.text.slice(t[h.j-1].e, t[b-1].e)).trimEnd() : ''
+  };
+}
+function kwicKey(h, key){
+  const t = docs[h.d].toks, {a, b} = win(h);
+  if (key === 'left') return t.slice(a, h.i).map(x => x.l).reverse().join(' ');
+  if (key === 'right') return t.slice(h.j, b).map(x => x.l).join(' ');
+  if (key === 'node') return t.slice(h.i, h.j).map(x => x.l).join(' ');
+  return h.o;
+}
+function sortedHits(){
+  const {key, dir} = kSort;
+  const keyed = hits.map(h => [kwicKey(h, key), h]);
+  keyed.sort((x, y) => (typeof x[0] === 'number' ? x[0] - y[0] : x[0].localeCompare(y[0], 'id') || x[1].o - y[1].o) * dir);
+  return keyed.map(x => x[1]);
+}
+function thSort(label, key, st, cls = ''){
+  const s = st.key === key ? (st.dir > 0 ? 'ascending' : 'descending') : 'none';
+  return `<th class="sort ${cls}" data-k="${key}" aria-sort="${s}" tabindex="0" scope="col">${label}</th>`;
+}
+function renderKwic(){
+  $('nK').textContent = fmt(hits.length);
+  if (!hits.length) {
+    $('kMsg').textContent = ''; $('kForms').hidden = true;
+    $('kBox').innerHTML = `<div class="empty">${lastQuery && docs.length ? `No matches for “${esc(lastQuery)}” in this column.` : 'Enter a word or phrase and press KWIC to see it in context.'}</div>`;
+    return;
+  }
+  // distinct word forms matched (useful for wildcard searches)
+  const forms = new Map();
+  hits.forEach(h => { const k = docs[h.d].toks.slice(h.i, h.j).map(x => x.l).join(' '); forms.set(k, (forms.get(k) || 0) + 1); });
+  const fl = [...forms].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'id'));
+  $('kForms').hidden = !lastQuery.includes('*');
+  if (!$('kForms').hidden) {
+    $('kForms').innerHTML = `<p class="msg" style="margin-bottom:6px">${fmt(fl.length)} matching form${fl.length > 1 ? 's' : ''}. Click one to search for it alone.</p><div class="forms">${fl.map(([w, c]) => `<button class="form" data-w="${esc(w)}"><mark class="node">${esc(w)}</mark> <span>${fmt(c)}</span></button>`).join('')}</div>`;
+    $('kForms').querySelectorAll('button.form').forEach(b => b.addEventListener('click', () => { $('q').value = b.dataset.w; runSearch(); }));
+  }
+  const list = sortedHits(), shown = list.slice(0, MAX_ROWS);
+  $('kMsg').textContent = `${fmt(hits.length)} hits for “${lastQuery}”, window ${lastSpan} words each side${hits.length > MAX_ROWS ? ` · showing first ${fmt(MAX_ROWS)}` : ''}. Click a header to sort.`;
+  $('kBox').innerHTML = `<div class="tablebox"><table class="kwic${mode === 'files' ? ' files' : ''}" id="kTable">
+    <colgroup><col class="c-i"><col><col class="c-n"><col></colgroup>
+    <thead><tr>${thSort(mode === 'csv' ? 'Row' : 'Source', 'i', kSort, mode === 'csv' ? 'num' : '')}${thSort('Left', 'left', kSort)}${thSort('Searched words', 'node', kSort, 'c-node')}${thSort('Right', 'right', kSort)}</tr></thead>
+    <tbody>${shown.map(h => { const p = kwicParts(h); return `<tr title="${esc(docs[h.d].n + ': ' + clean(docs[h.d].text))}"><td class="idx">${esc(docs[h.d].short)}</td><td class="left"><div><span>${esc(p.left)}</span></div></td><td class="node">${esc(p.node)}</td><td class="right"><div>${esc(p.right)}</div></td></tr>`; }).join('')}</tbody>
+  </table></div>`;
+  bindSort('kTable', kSort, renderKwic, {i:1, left:1, node:1, right:1});
+}
+
+/* ---------- Co-occurrence ---------- */
+function runCooc(){
+  if (!hits.length) return;
+  const co = new Map();
+  const byDoc = new Map();
+  hits.forEach(h => { if (!byDoc.has(h.d)) byDoc.set(h.d, []); byDoc.get(h.d).push(h); });
+  for (const [di, hs] of byDoc) {
+    const t = docs[di].toks, nodePos = new Set(), counted = new Set();
+    hs.forEach(h => { for (let k = h.i; k < h.j; k++) nodePos.add(k); });
+    hs.forEach(h => {
+      const {a, b} = win(h);
+      h.ctx = new Set();
+      for (let k = a; k < b; k++) {
+        if (nodePos.has(k)) continue;
+        const l = t[k].l;
+        h.ctx.add(l);
+        if (!counted.has(k)) { counted.add(k); co.set(l, (co.get(l) || 0) + 1); }
+      }
+    });
+  }
+  const fx = hits.length;
+  colls = [...co].map(([w, fxy]) => {
+    const fy = freq.get(w) || fxy;
+    return {w, f: fy, co: fxy, ld: 14 + Math.log2((2 * fxy) / (fx + fy))};
+  });
+  selected.clear();
+  cSort = {key:'ld', dir:-1};
+  procGroups = [];
+  renderColls(); renderProc();
+  showTab('coll');
+}
+function filteredColls(){
+  const f = $('cFilter').value.trim().toLowerCase(), min = Math.max(1, parseInt($('cMin').value, 10) || 1);
+  let list = colls.filter(c => c.co >= min && (!f || c.w.includes(f)));
+  const {key, dir} = cSort;
+  list.sort((x, y) => (key === 'w' ? x.w.localeCompare(y.w, 'id') : (x[key] - y[key]) || y.co - x.co || x.w.localeCompare(y.w)) * dir);
+  return list;
+}
+function renderColls(){
+  $('nC').textContent = fmt(colls.length);
+  updateSelUI();
+  if (!colls.length) {
+    $('cMsg').textContent = '';
+    $('cBox').innerHTML = `<div class="empty">${hits.length ? 'Press Co-occurrence to list the words that appear within the window.' : 'Run a KWIC search first, then press Co-occurrence.'}</div>`;
+    return;
+  }
+  const list = filteredColls(), shown = list.slice(0, MAX_ROWS);
+  $('cMsg').textContent = `${fmt(list.length)} of ${fmt(colls.length)} collocates of “${lastQuery}” (node frequency ${fmt(hits.length)}). logDice = 14 + log₂(2·f(node,coll) ÷ (f(node) + f(coll))); 14 is the maximum.`;
+  $('cBox').innerHTML = `<div class="tablebox"><table class="coll" id="cTable">
+    <thead><tr><th scope="col" style="width:3rem">Select</th>${thSort('Collocate', 'w', cSort)}${thSort('Frequency', 'f', cSort, 'num')}${thSort('Co-occurrence Frequency', 'co', cSort, 'num')}${thSort('logDice', 'ld', cSort, 'num')}</tr></thead>
+    <tbody>${shown.map((c, i) => `<tr class="${selected.has(c.w) ? 'on' : ''}"><td><input type="checkbox" id="sel-${esc(c.w)}" data-w="${esc(c.w)}" ${selected.has(c.w) ? 'checked' : ''} aria-label="Select ${esc(c.w)}"></td><td class="w">${esc(c.w)}</td><td class="num">${fmt(c.f)}</td><td class="num">${fmt(c.co)}</td><td class="num">${c.ld.toFixed(2)}</td></tr>`).join('')}</tbody>
+  </table></div>`;
+  bindSort('cTable', cSort, renderColls, {w:1, f:-1, co:-1, ld:-1});
+  $('cTable').querySelectorAll('input[data-w]').forEach(cb => cb.addEventListener('change', () => {
+    const w = cb.dataset.w;
+    cb.checked ? selected.add(w) : selected.delete(w);
+    cb.closest('tr').classList.toggle('on', cb.checked);
+    updateSelUI();
+  }));
+}
+function updateSelUI(){
+  const n = selected.size;
+  $('bProc').disabled = $('bProc2').disabled = n === 0;
+  $('bProc2').textContent = n ? `Process (${n})` : 'Process';
+  $('chips').innerHTML = [...selected].map(w => `<span class="chip">${esc(w)}<button data-w="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join('');
+  $('chips').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { selected.delete(b.dataset.w); renderColls(); }));
+  $('flow').textContent = !hits.length ? 'Click a word in the Words list or type a search and press KWIC.'
+    : !colls.length ? 'Now press Co-occurrence to list the collocates.'
+    : !n ? 'Tick one or more collocates, then press Process.'
+    : `${n} collocate${n > 1 ? 's' : ''} selected. Press Process.`;
+}
+
+/* ---------- Process ---------- */
+function lineHTML(h, sel){
+  const d = docs[h.d], t = d.toks, {a, b} = win(h);
+  let out = '', pos = t[a].s;
+  for (let k = a; k < b; k++) {
+    out += esc(clean(d.text.slice(pos, t[k].s)));
+    if (k === h.i) {
+      out += `<mark class="node">${esc(clean(d.text.slice(t[h.i].s, t[h.j-1].e)))}</mark>`;
+      k = h.j - 1; pos = t[k].e; continue;
+    }
+    out += sel.has(t[k].l) ? `<mark class="coll">${esc(t[k].w)}</mark>` : esc(t[k].w);
+    pos = t[k].e;
+  }
+  return out;
+}
+function lineText(h){
+  const d = docs[h.d], t = d.toks, {a, b} = win(h);
+  return clean(d.text.slice(t[a].s, t[b-1].e)).trim();
+}
+let procGroups = [];
+function runProcess(){
+  if (!selected.size) return;
+  // keep the order the collocates have in the current table sort
+  const order = filteredColls().map(c => c.w).filter(w => selected.has(w));
+  [...selected].forEach(w => { if (!order.includes(w)) order.push(w); });
+  if ($('grp').checked) {
+    procGroups = order.map(w => ({w, hs: hits.filter(h => h.ctx && h.ctx.has(w))}));
+  } else {
+    procGroups = [{w: null, hs: hits.filter(h => h.ctx && order.some(w => h.ctx.has(w)))}];
+  }
+  procGroups.order = order;
+  renderProc();
+  showTab('proc');
+}
+function renderProc(){
+  if (!procGroups.length || !colls.length) {
+    procGroups = [];
+    $('nP').textContent = '0'; $('pMsg').textContent = '';
+    $('pBox').innerHTML = `<div class="empty">Select collocates on the Collocates tab and press Process to list the lines where they occur near the searched word.</div>`;
+    return;
+  }
+  const sel = new Set(procGroups.order);
+  const total = procGroups.reduce((a, g) => a + g.hs.length, 0);
+  $('nP').textContent = fmt(total);
+  $('pMsg').textContent = `${fmt(total)} lines · “${lastQuery}” with ${procGroups.order.join(', ')} · window ${lastSpan} words each side.`;
+  $('pBox').innerHTML = `<div class="groups">${procGroups.map(g => `<section class="group">
+    ${g.w ? `<h3><mark class="coll">${esc(g.w)}</mark><span class="cnt">${fmt(g.hs.length)} line${g.hs.length === 1 ? '' : 's'}</span></h3>` : ''}
+    <ol class="lines">${g.hs.slice(0, MAX_ROWS).map(h => `<li><span class="t">${lineHTML(h, sel)}</span><span class="r">${esc(docs[h.d].n)}</span></li>`).join('') || '<li><span class="t more">No lines.</span></li>'}</ol>
+  </section>`).join('')}</div>`;
+}
+
+/* ---------- Shared UI ---------- */
+function bindSort(id, st, render, defaults){
+  $(id).querySelectorAll('th.sort').forEach(th => {
+    const go = () => {
+      const k = th.dataset.k;
+      if (st.key === k) st.dir = -st.dir; else { st.key = k; st.dir = defaults[k] || 1; }
+      render();
+      const again = $(id) && $(id).querySelector(`th[data-k="${k}"]`); if (again) again.focus();
+    };
+    th.addEventListener('click', go);
+    th.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
+}
+function showTab(p){
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.p === p));
+  ['words', 'kwic', 'coll', 'proc', 'ngram'].forEach(x => $('p-' + x).hidden = x !== p);
+}
+let toastT;
+function toast(msg){
+  let el = document.querySelector('.toast');
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = msg; el.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2200);
+}
+async function copy(text, what){
+  if (!text) { toast('Nothing to copy yet.'); return; }
+  try { await navigator.clipboard.writeText(text); toast(what + ' copied.'); }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {}
+    ta.remove(); toast(ok ? what + ' copied.' : 'Copy was blocked. Select the text and copy it manually.');
+  }
+}
+
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => showTab(t.dataset.p)));
+$('bSearch').addEventListener('click', runSearch);
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') runSearch(); });
+$('span').addEventListener('change', () => { syncNgMax(); if (lastQuery) runSearch(); });
+$('ng').addEventListener('change', clampNg);
+let citeReturn = null;
+function openCite(){ citeReturn = document.activeElement; $('citeModal').hidden = false; $('cpBib').focus(); }
+function closeCite(){ $('citeModal').hidden = true; if (citeReturn) citeReturn.focus(); }
+$('bCite').addEventListener('click', openCite);
+$('closeCite').addEventListener('click', closeCite);
+$('cpBib').addEventListener('click', () => copy($('bibtex').textContent, 'BibTeX'));
+$('citeModal').addEventListener('click', e => { if (e.target === $('citeModal')) closeCite(); });
+document.addEventListener('keydown', e => {
+  if ($('citeModal').hidden) return;
+  if (e.key === 'Escape') closeCite();
+  if (e.key === 'Tab') { // keep focus inside the popup
+    const f = [$('cpBib'), $('closeCite')], i = f.indexOf(document.activeElement);
+    e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus();
+  }
+});
+$('wFilter').addEventListener('input', renderWords);
+$('cpW').addEventListener('click', () => copy(filteredWords().map(x => `${x.w}\t${x.f}`).join('\n'), 'Word list'));
+$('bNgram').addEventListener('click', runNgram);
+$('cpG').addEventListener('click', () => copy(ngrams.map(x => `${x.text}\t${x.f}`).join('\n'), 'N-grams'));
+$('bCooc').addEventListener('click', runCooc);
+$('bProc').addEventListener('click', runProcess);
+$('bProc2').addEventListener('click', runProcess);
+$('grp').addEventListener('change', () => { if (procGroups.length) runProcess(); });
+$('cFilter').addEventListener('input', renderColls);
+$('cMin').addEventListener('input', renderColls);
+$('cAll').addEventListener('click', () => { filteredColls().forEach(c => selected.add(c.w)); renderColls(); });
+$('cNone').addEventListener('click', () => { selected.clear(); renderColls(); });
+$('col').addEventListener('change', buildCorpus);
+$('hdr').addEventListener('change', () => mode === 'csv' && table.length && setupColumns());
+$('unit').addEventListener('change', () => mode === 'files' && buildCorpus());
+$('cpK').addEventListener('click', () => copy(sortedHits().map(h => { const p = kwicParts(h); return [p.left, p.node, p.right].join('\t'); }).join('\n'), 'KWIC lines'));
+$('cpP').addEventListener('click', () => copy(procGroups.map(g => (g.w ? `# ${g.w}\n` : '') + g.hs.map(lineText).join('\n')).join('\n\n'), 'Lines'));
+
+function readCSVFile(f){
+  const r = new FileReader();
+  r.onload = () => { fileNotes = []; loadText(String(r.result), f.name, false); };
+  r.onerror = () => toast('Could not read that file. Try saving it as UTF-8 CSV.');
+  r.readAsText(f, 'UTF-8');
+}
+$('csv').addEventListener('change', e => { readFiles(e.target.files); e.target.value = ''; });
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('drag'); }));
+drop.addEventListener('drop', e => readFiles(e.dataTransfer.files));
+
+loadText(SAMPLE, 'contoh-merdeka.csv', true);
+</script>
+
+</body></html>
