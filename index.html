@@ -538,14 +538,14 @@ function renderWords(){
 }
 
 function resetResults(){
-  hits = []; colls = []; selected.clear(); ngrams = [];
+  hits = []; colls = []; selected.clear(); ngrams = []; ngRan = false;
   $('sHits').textContent = '0';
   $('bCooc').disabled = $('bNgram').disabled = true;
   renderKwic(); renderColls(); renderProc(); renderNgram();
 }
 
 /* ---------- N-grams ---------- */
-let ngrams = [], gSort = {key:'f', dir:-1}, lastN = 2, ngFiltered = false;
+let ngRan = false, ngrams = [], gSort = {key:'f', dir:-1}, lastN = 2, ngFiltered = false;
 const NG_TOP = 30;
 function syncNgMax(){
   const span = Math.max(1, parseInt($('span').value, 10) || 5);
@@ -560,52 +560,79 @@ function clampNg(){
 }
 function runNgram(){
   if (!hits.length) return;
-  const n = clampNg(), g = n - 1;
+  const n = clampNg();
   ngFiltered = selected.size > 0;
-  const m = new Map();
-  const add = (side, ctx, node) => {
-    const coll = side === 'L' ? ctx[0] : ctx[ctx.length - 1];
-    if (ngFiltered && !selected.has(coll)) return;
-    const key = side + '|' + ctx.join(' ') + '|' + node;
-    const e = m.get(key);
-    if (e) e.f++;
-    else m.set(key, {side, ctx, node, coll, f: 1, text: side === 'L' ? ctx.join(' ') + ' ' + node : node + ' ' + ctx.join(' ')});
-  };
+  // every position taken by the searched word, per text (so it is also recognised in the middle)
+  const nodePos = new Map();
+  hits.forEach(h => { if (!nodePos.has(h.d)) nodePos.set(h.d, new Set()); for (let k = h.i; k < h.j; k++) nodePos.get(h.d).add(k); });
+  const m = new Map(), seen = new Set();
   hits.forEach(h => {
-    const t = docs[h.d].toks, node = t.slice(h.i, h.j).map(x => x.l).join(' ');
-    if (h.i - g >= 0) add('L', t.slice(h.i - g, h.i).map(x => x.l), node);
-    if (h.j + g <= t.length) add('R', t.slice(h.j, h.j + g).map(x => x.l), node);
+    const t = docs[h.d].toks, np = nodePos.get(h.d);
+    const type = k => np.has(k) ? 'node' : (ngFiltered && selected.has(t[k].l)) ? 'coll' : 'other';
+    // p = how many words come before the searched word inside the n-gram
+    for (let p = 0; p < n; p++) {
+      if (!ngFiltered && p !== 0 && p !== n - 1) continue;
+      const s = h.i - p, e = h.j + (n - 1 - p);
+      if (s < 0 || e > t.length) continue;
+      const toks = [];
+      for (let k = s; k < e; k++) toks.push({l: t[k].l, y: type(k)});
+      if (ngFiltered) {
+        // both ends must be the searched word or a selected collocate
+        if (toks[0].y === 'other' || toks[toks.length - 1].y === 'other') continue;
+      } else {
+        // no selection: searched word at one end, any word at the other
+        const end = p === 0 ? toks.length - 1 : 0;
+        if (toks[end].y === 'node') continue;
+        toks[end].y = 'coll';
+      }
+      const dk = h.d + ':' + s + ':' + e;
+      if (seen.has(dk)) continue;
+      seen.add(dk);
+      const key = toks.map(x => x.y[0] + x.l).join(' ');
+      const g = m.get(key);
+      if (g) g.f++; else m.set(key, mkNgram(toks));
+    }
   });
   ngrams = [...m.values()].sort((a, b) => b.f - a.f || a.text.localeCompare(b.text, 'id')).slice(0, NG_TOP);
-  lastN = n; gSort = {key:'f', dir:-1};
+  lastN = n; ngRan = true; gSort = {key:'f', dir:-1};
   curNg = null; $('gTexts').innerHTML = '';
   renderNgram();
   showTab('ngram');
 }
+function mkNgram(toks){
+  const units = [];
+  toks.forEach((x, i) => { if (!(x.y === 'node' && i > 0 && toks[i - 1].y === 'node')) units.push(x.y); });
+  return {
+    toks, f: 1,
+    text: toks.map(x => x.l).join(' '),
+    struct: units.map(y => y === 'node' ? 'N' : y === 'coll' ? 'C' : '·').join(' '),
+    coll: [...new Set(toks.filter(x => x.y === 'coll').map(x => x.l))].join(', ')
+  };
+}
 function ngramHTML(x){
-  const mid = x.ctx.slice(x.side === 'L' ? 1 : 0, x.side === 'L' ? undefined : -1).map(esc);
-  const coll = `<mark class="coll">${esc(x.coll)}</mark>`, node = `<mark class="node">${esc(x.node)}</mark>`;
-  return (x.side === 'L' ? [coll, ...mid, node] : [node, ...mid, coll]).join(' ');
+  return x.toks.map(t => t.y === 'node' ? `<mark class="node">${esc(t.l)}</mark>` : t.y === 'coll' ? `<mark class="coll">${esc(t.l)}</mark>` : esc(t.l)).join(' ');
 }
 function renderNgram(){
   $('nG').textContent = fmt(ngrams.length);
   if (!ngrams.length) {
     curNg = null; $('gTexts').innerHTML = '';
     $('gMsg').textContent = '';
-    $('gBox').innerHTML = `<div class="empty">${hits.length ? 'Choose n and press N-gram to list the most frequent n-grams that start or end with the searched word.' : 'Run a KWIC search first, then press N-gram.'}</div>`;
+    $('gBox').innerHTML = `<div class="empty">${!hits.length ? 'Run a KWIC search first, then press N-gram.' : ngRan ? 'No n-grams of this length start and end with the searched word or a selected collocate. Try a different n or select more collocates.' : 'Choose n and press N-gram to list the most frequent n-grams around the searched word.'}</div>`;
     return;
   }
   const names = {2:'bigrams', 3:'trigrams'};
   const {key, dir} = gSort;
   const list = [...ngrams].sort((a, b) => (key === 'f' ? (a.f - b.f) || b.text.localeCompare(a.text, 'id') : a[key].localeCompare(b[key], 'id') || b.f - a.f) * dir);
-  const shape = lastN === 2 ? 'collocate + searched word, or searched word + collocate'
+  const shape = ngFiltered
+    ? `each contains the searched word and starts and ends with the searched word or one of the ${selected.size} selected collocate${selected.size > 1 ? 's' : ''}. Structure: N = searched word, C = collocate, · = any other word`
+    : lastN === 2 ? 'collocate + searched word, or searched word + collocate'
     : `collocate + ${lastN - 2} other word${lastN > 3 ? 's' : ''} + searched word, or the reverse`;
-  $('gMsg').textContent = `Top ${ngrams.length} ${names[lastN] || lastN + '-grams'} for “${lastQuery}” (${shape})${ngFiltered ? `, limited to the ${selected.size} selected collocate${selected.size > 1 ? 's' : ''}` : ''}. Sorted by frequency; click the N-gram header to sort alphabetically. Click a row to see every text that contains it.`;
+  $('gMsg').textContent = `Top ${ngrams.length} ${names[lastN] || lastN + '-grams'} for “${lastQuery}” (${shape}). Sorted by frequency; click the N-gram header to sort alphabetically. Click a row to see every text that contains it.`;
   $('gBox').innerHTML = `<div class="tablebox"><table class="ngram" id="gTable">
-    <thead><tr><th scope="col" class="num" style="width:3rem">#</th>${thSort('N-gram', 'text', gSort)}${thSort('Collocate', 'coll', gSort)}<th scope="col">Position</th>${thSort('Frequency', 'f', gSort, 'num')}</tr></thead>
-    <tbody>${list.map((x, i) => `<tr class="click${x === curNg ? ' cur' : ''}" tabindex="0" data-i="${i}"><td class="idx">${i + 1}</td><td class="g">${ngramHTML(x)}</td><td class="g">${esc(x.coll)}</td><td class="side">${x.side === 'L' ? 'left' : 'right'}</td><td class="num">${fmt(x.f)}</td></tr>`).join('')}</tbody>
+    <thead><tr><th scope="col" class="num" style="width:3rem">#</th>${thSort('N-gram', 'text', gSort)}${thSort(ngFiltered ? 'Collocates' : 'Collocate', 'coll', gSort)}${thSort('Structure', 'struct', gSort)}${thSort('Frequency', 'f', gSort, 'num')}</tr></thead>
+    <tbody>${list.map((x, i) => `<tr class="click${x === curNg ? ' cur' : ''}" tabindex="0" data-i="${i}"><td class="idx">${i + 1}</td><td class="g">${ngramHTML(x)}</td><td class="g">${esc(x.coll)}</td><td class="side g">${esc(x.struct)}</td><td class="num">${fmt(x.f)}</td></tr>`).join('')}</tbody>
   </table></div>`;
-  bindSort('gTable', gSort, renderNgram, {text:1, coll:1, f:-1});
+  bindSort('gTable', gSort, renderNgram, {text:1, coll:1, struct:1, f:-1});
   $('gTable').querySelectorAll('tr[data-i]').forEach(tr => {
     const go = () => {
       $('gTable').querySelectorAll('tr.cur').forEach(r => r.classList.remove('cur'));
@@ -620,19 +647,16 @@ function renderNgram(){
 let curNg = null, ngTextRows = [];
 function showNgTexts(x){
   curNg = x;
-  const nodeToks = x.node.split(' ');
-  const seq = x.side === 'L' ? [...x.ctx, ...nodeToks] : [...nodeToks, ...x.ctx];
-  const nodeOff = x.side === 'L' ? x.ctx.length : 0, collOff = x.side === 'L' ? 0 : seq.length - 1;
+  const seq = x.toks;
   const found = []; let occ = 0;
   docs.forEach(d => {
     const t = d.toks, cls = new Map();
     for (let i = 0; i + seq.length <= t.length; i++) {
       let ok = true;
-      for (let k = 0; k < seq.length; k++) if (t[i + k].l !== seq[k]) { ok = false; break; }
+      for (let k = 0; k < seq.length; k++) if (t[i + k].l !== seq[k].l) { ok = false; break; }
       if (!ok) continue;
       occ++;
-      for (let k = 0; k < nodeToks.length; k++) cls.set(i + nodeOff + k, 'node');
-      cls.set(i + collOff, 'coll');
+      seq.forEach((s, k) => { if (s.y !== 'other') cls.set(i + k, s.y); });
       i += seq.length - 1;
     }
     if (cls.size) found.push({d, cls});
@@ -684,7 +708,7 @@ function runSearch(){
     }
   });
   lastSpan = span; lastQuery = q;
-  colls = []; selected.clear(); ngrams = [];
+  colls = []; selected.clear(); ngrams = []; ngRan = false;
   $('sHits').textContent = fmt(hits.length);
   $('bCooc').disabled = $('bNgram').disabled = hits.length === 0;
   syncNgMax();
